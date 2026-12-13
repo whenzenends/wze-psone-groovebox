@@ -1,3 +1,4 @@
+# Modified by WhenZenEnds for WZE Link (2026), from PicoMemcard v1.0.0 by dangiu. GPL v3. Changes: see WZE-LINK.md.
 cmake_minimum_required(VERSION 3.13)
 
 # WZE Link 0.3 needs TinyUSB 0.21+ (USB MIDI host). Point PICO_TINYUSB_PATH at it, e.g.

@@ -1,5 +1,5 @@
---- builder_orig.cc	2026-12-10 19:36:36.069108283 +0100
-+++ builder.cc	2026-12-10 19:36:36.093805968 +0100
+--- FreePSXBoot/builder/builder.cc
++++ builder.cc (WZE)
 @@ -453,7 +453,9 @@
      unsigned stage2_frames = (stage2_tsize + 127) >> 7;
      unsigned stage3_frames = (stage3_tsize + 127) >> 7;

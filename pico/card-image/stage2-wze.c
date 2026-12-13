@@ -1,3 +1,7 @@
+/* WZE fast-boot stage 2: modified by WhenZenEnds (2026) from FreePSXBoot's builder/stage2/stage2.c.
+ * FreePSXBoot: Copyright (c) 2021 brad-lin, MIT licence (see LICENSE-FreePSXBoot-MIT.txt).
+ * The "common/..." headers come from FreePSXBoot's tree (PCSX-Redux authors, MIT licence).
+ * This file stays under the MIT licence. Changes: see wze-stage2.patch. */
 #include "common/hardware/cop0.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"

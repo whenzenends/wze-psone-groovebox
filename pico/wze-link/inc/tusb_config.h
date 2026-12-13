@@ -1,3 +1,4 @@
+/* Modified by WhenZenEnds for WZE Link (2026), from PicoMemcard v1.0.0 by dangiu. GPL v3. Changes: see WZE-LINK.md. */
 /* WZE Link 0.3: TinyUSB as a USB HOST on the RP2040-Zero's USB-C socket, for USB MIDI
  * keyboards (class compliant). The socket must get 5 V from outside (see WZE-LINK.md):
  * the RP2040 can't make 5 V for the keyboard by itself. */

@@ -1,3 +1,4 @@
+/* Modified by WhenZenEnds for WZE Link (2026), from PicoMemcard v1.0.0 by dangiu. GPL v3. Changes: see WZE-LINK.md. */
 /* WZE Link 0.3 (PicoMemcard v1.0.0 based): memory card 1 + hands-free boot + MIDI in.
  * 0.3: no USB drive mode any more (cards are flashed as UF2 files with BOOT, which still works).
  * The USB-C socket is a USB MIDI host from power-up; serial MIDI on GP1 keeps working too. */

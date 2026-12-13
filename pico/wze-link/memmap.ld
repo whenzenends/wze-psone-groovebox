@@ -1,3 +1,4 @@
+/* Modified by WhenZenEnds for WZE Link (2026), from PicoMemcard v1.0.0 by dangiu. GPL v3. Changes: see WZE-LINK.md. */
 /* Based on GCC ARM embedded samples.
    Defines the following symbols for use by code:
     __exidx_start

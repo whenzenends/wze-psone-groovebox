@@ -1,3 +1,4 @@
+/* Modified by WhenZenEnds for WZE Link (2026), from PicoMemcard v1.0.0 by dangiu. GPL v3. Changes: see WZE-LINK.md. */
 #include "memcard_simulator.h"
 #include "stdio.h"
 #include "pico/stdlib.h"

@@ -33,12 +33,16 @@ PicoMemcard release.
 | `src/midi_in.c`, `inc/midi_in.h` | new: serial MIDI on GP1 (31250 baud), MIDI parser with running status, shared event queue |
 | `src/usb_midi_host.c`, `inc/usb_midi_host.h` | new: USB MIDI host (TinyUSB) feeding the same queue |
 | `inc/tusb_config.h` | USB switched from device (USB drive) to host mode |
-| `src/main.c` | USB drive mode removed (cards are flashed as UF2 instead); `msc_handler.c`, `ram_disk.c` and `usb_descriptors.c` are kept from PicoMemcard but no longer built |
+| `src/main.c` | USB drive mode removed (cards are flashed as UF2 instead); `msc_handler.c` and `ram_disk.c` are kept unchanged but no longer built |
+| `src/usb_descriptors.c` | names: WhenZenEnds / WZE Link (no longer built since 0.3) |
 | `inc/config.h` | RP2040-Zero pins (GP9–13), hands-free timings, MIDI pin |
 | `memmap.ld` | card storage pinned at 0x10014000, with a build check that the firmware never reaches it |
-| `src/led.c` | blue during hands-free, purple flash on MIDI |
+| `src/led.c`, `inc/led.h` | blue during hands-free, purple flash on MIDI |
 | `CMakeLists.txt` | size-optimised build, bus code at -O3, TinyUSB host, no UART debug output |
 | `tests/` | new: host tests for the bus state machine and the MIDI parser |
+| `README.md` | a note on top saying this is a fork |
+
+Every changed file starts with a one-line notice. `littlefs/`, `ff14b/`, `psxSPI.pio`, `ws2812.pio` and the other files are PicoMemcard's, unchanged. Changes made 10–12 December 2026.
 
 Licence: GPL v3, as PicoMemcard (`LICENSE`).
 
