@@ -1,0 +1,128 @@
+--- FreePSXBoot/builder/stage2/stage2.c
++++ stage2-wze.c
+@@ -39,16 +39,35 @@
+ #define WIDTH 320 // if changed, hResolution must be changed as well
+ #define HEIGHT 240
+ 
+-static void fill(const union Color bg, int16_t width) {
++static void fillRect(const union Color bg, int16_t x, int16_t y, int16_t w, int16_t h) {
+     struct FastFill ff = {
+         .c = bg,
+-        .x = 0,
+-        .y = 0,
+-        .w = width,
+-        .h = HEIGHT,
++        .x = x,
++        .y = y,
++        .w = w,
++        .h = h,
+     };
+     fastFill(&ff);
+ }
++/* WZE: full-screen fill (background / error) */
++static void fill(const union Color bg, int16_t width) { fillRect(bg, 0, 0, width, HEIGHT); }
++/* WZE: thin progress bar in the middle of a black screen (fastFill x/w are multiples of 16) */
++#define BAR_X 32
++#define BAR_W (WIDTH - 64)
++#define BAR_Y 116
++#define BAR_H 8
++
++/* WZE fast boot: delays and SIO speed are build options.
++   Original FreePSXBoot: WZE_DLY_PRE=200, WZE_DLY=2000, WZE_BAUD=0x88 (250 kHz). */
++#ifndef WZE_DLY_PRE
++#define WZE_DLY_PRE 200
++#endif
++#ifndef WZE_DLY
++#define WZE_DLY 2000
++#endif
++#ifndef WZE_BAUD
++#define WZE_BAUD 0x88
++#endif
+ 
+ static void busyLoop(int delay) {
+     for (; delay >= 0; delay--) __asm__ __volatile__("");
+@@ -137,9 +156,9 @@
+     int step = 0;
+     int readCount = 0;
+     while (1) {
+-        busyLoop(200);
++        busyLoop(WZE_DLY_PRE);
+         SIOS[0].ctrl |= 0x0012;
+-        busyLoop(2000);
++        busyLoop(WZE_DLY);
+         if (!s_readBytes) {
+             int r = mcReadStepper(frame, buffer, ++step);
+             if (r) break;
+@@ -158,9 +177,10 @@
+     IMASK = imask;
+ }
+ 
+-static const union Color c_fgIdle = {.r = 156, .g = 220, .b = 218};
++static const union Color c_fgIdle = {.r = 0, .g = 0, .b = 0};
++static const union Color c_fgTrack = {.r = 40, .g = 40, .b = 40};
+ static const union Color c_fgError = {.r = 220, .g = 156, .b = 156};
+-static const union Color c_fgSuccess = {.r = 152, .g = 224, .b = 155};
++static const union Color c_fgSuccess = {.r = 240, .g = 240, .b = 240};
+ static const int SIG_LEN = 28;
+ // djbHash("FREEPSXBOOT FASTLOAD PAYLOAD", SIG_LEN) = 0x7d734e54
+ static const uint32_t c_signatureHash = 0x7d734e54;
+@@ -181,6 +201,20 @@
+ 
+ extern __attribute__((noreturn)) void reboothook(const union Header* header);
+ 
++#ifdef WZE_TEST
++/* Emulator test only: instead of rebooting, show green if the loaded program's
++   checksum matches WZE_TEST_SUM, red if not, then stop. */
++static __attribute__((noreturn)) void wzeTestDone(const union Header* h) {
++    uint32_t sum = 0;
++    const uint8_t* p = h->tload;
++    for (uint32_t i = 0; i < h->frames * 128; i++) sum = sum * 31 + p[i];
++    *(volatile uint32_t*)0x801ffe00 = sum;
++    const union Color ok = {.r = 0, .g = 200, .b = 0}, bad = {.r = 200, .g = 0, .b = 0};
++    fill(sum == WZE_TEST_SUM ? ok : bad, WIDTH);
++    while (1) ;
++}
++#endif
++
+ __attribute__((noreturn)) void main() {
+     // disable all interrupts
+     printf("Stage2 starting...\n");
+@@ -207,13 +241,14 @@
+     setDrawingOffset(0, 0);
+     enableDisplay();
+     fill(c_fgIdle, WIDTH);
++    fillRect(c_fgTrack, BAR_X, BAR_Y, BAR_W, BAR_H);
+ 
+     printf("Resetting SIO0\n");
+ 
+     // reset the SIO in case the stage1 occurred midway through
+     // a transaction with the card
+     SIOS[0].ctrl = 0x40;
+-    SIOS[0].baudRate = 0x88;
++    SIOS[0].baudRate = WZE_BAUD;
+     SIOS[0].mode = 13;
+     SIOS[0].ctrl = 0;
+     busyLoop(10);
+@@ -237,14 +272,19 @@
+         printf("Reading frame %i, got header = %i\n", frame, gotHeader);
+         if (gotHeader) {
+             stage3Frames++;
+-            int32_t fillWidth = WIDTH * stage3Frames / totalStage3Frames;
++            int32_t fillWidth = (BAR_W * stage3Frames / totalStage3Frames) & ~15;
+             if (fillWidth != lastFillWidth) {
+                 lastFillWidth = fillWidth;
+-                fill(c_fgSuccess, fillWidth);
++                fillRect(c_fgSuccess, BAR_X, BAR_Y, fillWidth, BAR_H);
+             }
+             mcReadFrame(frame, tload);
+             tload += 128;
+-            if (stage3Frames == totalStage3Frames) reboothook(&header);
++            if (stage3Frames == totalStage3Frames) {
++#ifdef WZE_TEST
++                wzeTestDone(&header);
++#endif
++                reboothook(&header);
++            }
+         } else {
+             mcReadFrame(frame, header.buffer);
+             hexdump(header.buffer, 128);

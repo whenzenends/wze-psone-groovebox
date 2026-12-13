@@ -1,0 +1,31 @@
+--- builder_orig.cc	2026-12-10 19:36:36.069108283 +0100
++++ builder.cc	2026-12-10 19:36:36.093805968 +0100
+@@ -453,7 +453,9 @@
+     unsigned stage2_frames = (stage2_tsize + 127) >> 7;
+     unsigned stage3_frames = (stage3_tsize + 127) >> 7;
+     constexpr unsigned availableFrames = ((frameSize * 1024) >> 7) - firstRealFrame;
++    size_t usedBytes = 0;   // end of the payload data on the card (for the 64 kB mirror below)
+     if (settings.fastload) {
++        usedBytes = (firstRealFrame + stage2_frames + 1 + stage3_frames) * frameSize;
+         if ((stage2_frames + stage3_frames + 1) > availableFrames) {
+             throw std::runtime_error(
+                 "Payload binary too big. Maximum = " + std::to_string(availableFrames * frameSize) + " bytes");
+@@ -478,6 +480,7 @@
+                 "Payload binary too big. Maximum = " + std::to_string(availableFrames * frameSize) + " bytes");
+         }
+         memcpy(out.data() + firstRealFrame * frameSize, payloadPtr, stage2_tsize);
++        usedBytes = (firstRealFrame + stage2_frames) * frameSize;
+     }
+ 
+     std::vector<uint32_t> disableInterrupts = {
+@@ -689,7 +692,9 @@
+ 
+     // If total size is less than 64 kB, duplicate the content to the next 64 kB.
+     // This cheap fix makes it possible to use fake memory cards with a 512 kbits (64 kB) chip.
+-    if (payloadOffset + payload.size() <= out.size() / 2) {
++    // (Fixed: the original compared only the small exploit stub, so payloads over ~54 kB
++    //  had their second half overwritten by this mirror.)
++    if (usedBytes <= out.size() / 2 && payloadOffset + payload.size() * 4 <= out.size() / 2) {
+         std::memcpy(out.data() + out.size() / 2, out.data(), out.size() / 2);
+     } else {
+         printf("Note: payload size is more than half the card size.\n");

@@ -1,0 +1,22 @@
+# Size guard for the PS-EXE that goes on the FreePSXBoot memory card image.
+#   over BUDGET -> warning, over MAX -> the build fails.
+# Then prints the per-part size report from the linker map (tools/size_report.py).
+file(SIZE "${EXE}" _size)
+math(EXPR _kb "${_size} / 1024")
+math(EXPR _budget_kb "${BUDGET} / 1024")
+math(EXPR _max_kb "${MAX} / 1024")
+get_filename_component(_dir "${EXE}" DIRECTORY)
+get_filename_component(_name "${EXE}" NAME_WE)
+get_filename_component(_tools "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
+find_program(_py NAMES python3 python)
+if(_py AND EXISTS "${_dir}/${_name}.ld.map")
+	execute_process(COMMAND ${_py} "${_tools}/size_report.py" "${_dir}/${_name}.ld.map" "${EXE}")
+endif()
+if(_size GREATER MAX)
+	file(REMOVE "${EXE}")
+	message(FATAL_ERROR "${_name}.exe is ${_kb} KB - over the ${_max_kb} KB hard limit for the memory card image (exe deleted)")
+elseif(_size GREATER BUDGET)
+	message(WARNING "${_name}.exe is ${_kb} KB - over the ${_budget_kb} KB budget (hard limit ${_max_kb} KB)")
+else()
+	message(STATUS "${_name}.exe: ${_kb} KB of ${_budget_kb} KB budget (hard limit ${_max_kb} KB)")
+endif()
