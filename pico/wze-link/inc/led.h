@@ -9,5 +9,6 @@ void led_output_sync_status(bool out_of_sync);
 void led_blink_error(int amount);
 void led_hands_free(bool active);
 void led_midi(bool on);
+void led_usb(uint8_t event);   /* 0.5.2: white = USB device, cyan = MIDI ready, red = unplugged */
 
 #endif

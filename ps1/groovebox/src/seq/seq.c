@@ -1,5 +1,5 @@
-/* WZE Groovebox 1.0 sequencer (see seq.h): the WZE-50 Studio's seq.h on the 1 ms clock interrupt.
- * Two tracks on one clock: SEQ (32 steps x 3 notes, each with a length) and DRUM (8 x 32). */
+/* WZE Groovebox sequencer (see seq.h): the WZE-50 Studio's seq.h on the 1 ms clock interrupt.
+ * 1.2: DRUM (8 x 32) + three synth tracks (32 steps x 3 notes each) + the looper, one clock. */
 #include <stdint.h>
 #include <string.h>
 
@@ -18,17 +18,20 @@ const char *const root_names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", 
 const char *const drift_names[DR_COUNT] = { "OFF", "5TH UP", "4TH UP", "STEP UP", "STEP DN", "RANDOM" };
 const char *const every_names[4] = { "1 LOOP", "2 LOOPS", "4 LOOPS", "8 LOOPS" };
 
-SeqParams sp = { .bpm = 110, .swing = 0, .synth_len = 16, .transpose = 0, .mute_s = 0,
-                 .seq_mode = SM_FORWARD, .seq_amt = 50, .root = 0, .scale = 0, .drift = DR_OFF, .every = 1,
+SeqParams sp = { .bpm = 110, .swing = 0, .root = 0, .scale = 0, .drift = DR_OFF, .every = 1,
                  .drum_mode = SM_FORWARD, .drum_amt = 50, .drum_chance = 100, .drum_len = 16, .mute_d = 0,
                  .rnd = 40, .metronome = 0 };
-int8_t  sq[SEQ_STEPS][SEQ_POLY];
-uint8_t sq_len[SEQ_STEPS][SEQ_POLY];
+TrackSeq ts[NSYN] = { { 16, 0, 0, SM_FORWARD, 50 }, { 16, 0, 0, SM_FORWARD, 50 }, { 16, 0, 0, SM_FORWARD, 50 } };
+const char *const track_names[NTRACK] = { "DRUM", "BASS", "CHORDS", "LEAD" };
+int cur_track = TR_LEAD;
+int8_t  sq[NSYN][SEQ_STEPS][SEQ_POLY];
+uint8_t sq_len[NSYN][SEQ_STEPS][SEQ_POLY];
 uint8_t dpat[NDRUM][SEQ_STEPS];
+uint8_t scomp[NTRACK][SEQ_STEPS][2];
 
 volatile uint8_t seq_run = 0, drum_run = 0, playing = 0;
 volatile uint8_t rec_on = 0, drec_on = 0;
-volatile int     synth_step = -1, drum_step = -1;
+volatile int     synth_step[NSYN] = { -1, -1, -1 }, drum_step = -1;
 volatile int     root_drift = 0;
 int     seq_cursor = 0;
 int     seq_sect = -1;
@@ -47,11 +50,13 @@ static uint32_t rng = 0x9E3779B9;
 static inline uint32_t rnd32(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static inline int rnd_pct(void) { return (int) (rnd32() % 100); }
 
-void seq_clear(void)  { uint32_t s = irq_save(); memset(sq, -1, sizeof sq); memset(sq_len, 1, sizeof sq_len); irq_restore(s); }
+/* clear the selected synth track's pattern */
+void seq_clear(void)  { uint32_t s = irq_save(); memset(sq[synth_trk], -1, sizeof sq[0]); memset(sq_len[synth_trk], 1, sizeof sq_len[0]); irq_restore(s); }
 void drum_clear(void) { uint32_t s = irq_save(); memset(dpat, 0, sizeof dpat); irq_restore(s); }
 
-static int add_note(int step, int8_t note, uint8_t len) {
-	int8_t *st = sq[step]; uint8_t *ln = sq_len[step];
+static int add_note(int t, int step, int8_t note, uint8_t len) {
+	int8_t *st = sq[t][step]; uint8_t *ln = sq_len[t][step];
+	if (t == TB_CHORD) { st[0] = note; ln[0] = len; st[1] = st[2] = -1; return 0; }   /* one chord per step */
 	for (int i = 0; i < SEQ_POLY; i++) if (st[i] == note) { ln[i] = len; return i; }
 	for (int i = 0; i < SEQ_POLY; i++) if (st[i] < 0) { st[i] = note; ln[i] = len; return i; }
 	st[0] = st[1]; st[1] = st[2]; st[2] = note;
@@ -59,24 +64,37 @@ static int add_note(int step, int8_t note, uint8_t len) {
 	return 2;
 }
 
-/* ---- sequencer notes that are sounding: each holds for its length ---- */
-#define NSEQV 8
-typedef struct { int id; int8_t note; uint8_t left; } SeqVoice;
-static SeqVoice seqv[NSEQV];
-static void seq_notes_off(void) { for (int k = 0; k < NSEQV; k++) if (seqv[k].id >= 0) { synth_seq_off(seqv[k].id); seqv[k].id = -1; } }
-static void seq_gate(void)      { for (int k = 0; k < NSEQV; k++) if (seqv[k].id >= 0 && seqv[k].left <= 1) { synth_seq_off(seqv[k].id); seqv[k].id = -1; } }
-static void seq_note_on(int note, int len) {
-	for (int k = 0; k < NSEQV; k++) if (seqv[k].id >= 0 && seqv[k].note == note) { synth_seq_off(seqv[k].id); seqv[k].id = -1; }
-	int j = 0;
-	for (int k = 0; k < NSEQV; k++) { if (seqv[k].id < 0) { j = k; break; } if (seqv[k].left < seqv[j].left) j = k; }
-	if (seqv[j].id >= 0) synth_seq_off(seqv[j].id);
-	seqv[j].id = synth_seq_on(note, 100);
-	seqv[j].note = (int8_t) note; seqv[j].left = (uint8_t) len;
+/* ---- notes that are sounding (from the sequencer or the looper): one entry per key, which on
+ * the CHORDS track is three notes. SEQ notes hold for their length; LOOP notes until note-off. ---- */
+enum { SRC_SEQ, SRC_LOOP };
+#define NHELD 16
+typedef struct { int8_t src, trk; int16_t root; uint8_t left, n; int id[3]; } Held;
+static Held held[NHELD];
+static void held_stop(Held *h) { for (int i = 0; i < h->n; i++) synth_seq_off(h->id[i]); h->trk = -1; }
+static void held_off_all(int src, int trk) {       /* trk < 0: every track */
+	for (int k = 0; k < NHELD; k++) if (held[k].trk >= 0 && held[k].src == src && (trk < 0 || held[k].trk == trk)) held_stop(&held[k]);
 }
+static void held_off(int src, int trk, int root) {
+	for (int k = 0; k < NHELD; k++) if (held[k].trk == trk && held[k].src == src && held[k].root == root) held_stop(&held[k]);
+}
+static void held_on(int src, int trk, int root, int len) {
+	held_off(src, trk, root);
+	int j = -1;
+	for (int k = 0; k < NHELD; k++) if (held[k].trk < 0) { j = k; break; }
+	if (j < 0) { j = 0; for (int k = 1; k < NHELD; k++) if (held[k].left < held[j].left) j = k; held_stop(&held[j]); }
+	Held *h = &held[j];
+	int8_t nt[3];
+	h->n = (uint8_t) synth_trk_notes(trk, root, nt);
+	for (int i = 0; i < h->n; i++) h->id[i] = synth_seq_on_t(trk, nt[i], 100);
+	h->src = (int8_t) src; h->trk = (int8_t) trk; h->root = (int16_t) root; h->left = (uint8_t) len;
+}
+static void seq_notes_off(void) { held_off_all(SRC_SEQ, -1); }
+static void seq_gate(void) { for (int k = 0; k < NHELD; k++) if (held[k].trk >= 0 && held[k].src == SRC_SEQ && held[k].left <= 1) held_stop(&held[k]); }
 
 /* ---- the step order (MODE) ---- */
 typedef struct { uint32_t rng; int8_t perm[SEQ_STEPS]; int perm_at, mode, len; } Walker;
-static Walker seq_walk = { 0x2545F491, { 0 }, SEQ_STEPS, -1, -1 }, drum_walk = { 0x1234567, { 0 }, SEQ_STEPS, -1, -1 };
+static Walker seq_walk[NSYN] = { { 0x2545F491, { 0 }, SEQ_STEPS, -1, -1 }, { 0x3A9E1C57, { 0 }, SEQ_STEPS, -1, -1 }, { 0x51F00D2B, { 0 }, SEQ_STEPS, -1, -1 } },
+              drum_walk = { 0x1234567, { 0 }, SEQ_STEPS, -1, -1 };
 static inline uint32_t walk_rand(Walker *w) { w->rng ^= w->rng << 13; w->rng ^= w->rng >> 17; w->rng ^= w->rng << 5; return w->rng; }
 static int step_for(Walker *w, uint32_t t, int prev, int mode, int amt, int L) {
 	if (L < 1) L = 1;
@@ -114,7 +132,7 @@ int seq_preview(int mode, int amt, int L, int8_t *out, int n) {
 	return n;
 }
 
-static int seq_next = 0, drum_next = 0;
+static int seq_next[NSYN], drum_next = 0;
 static uint8_t seq_fresh = 1, drum_fresh = 1;
 static uint32_t seq_loop_ticks = 0;
 
@@ -147,25 +165,29 @@ static void drift_root(void) {
 
 /* ---- one 16th ---- */
 static void play_tick(uint32_t t) {
-	int sl = sp.synth_len, dl = sp.drum_len;
+	int dl = sp.drum_len;
 	if (seq_run) {
+		int bl = ts[TB_BASS].len;                              /* root DRIFT follows the bass track's loop */
 		if (seq_fresh) {
-			seq_fresh = 0; root_drift = 0; seq_loop_ticks = t % (uint32_t) sl;
-			seq_next = step_for(&seq_walk, t, (int) (t % (uint32_t) sl) - 1, sp.seq_mode, sp.seq_amt, sl);
+			seq_fresh = 0; root_drift = 0; seq_loop_ticks = t % (uint32_t) bl;
+			for (int k = 0; k < NSYN; k++)
+				seq_next[k] = step_for(&seq_walk[k], t, (int) (t % (uint32_t) ts[k].len) - 1, ts[k].mode, ts[k].amt, ts[k].len);
 		}
 		if (sp.drift == DR_OFF) root_drift = 0;
-		else if (seq_loop_ticks && seq_loop_ticks % (uint32_t) (sl << sp.every) == 0) drift_root();
+		else if (seq_loop_ticks && seq_loop_ticks % (uint32_t) (bl << sp.every) == 0) drift_root();
 		seq_loop_ticks++;
-		int s = seq_next % sl;
-		seq_next = step_for(&seq_walk, t + 1, s, sp.seq_mode, sp.seq_amt, sl);
-		synth_step = s;
-		for (int k = 0; k < NSEQV; k++) if (seqv[k].id >= 0 && seqv[k].left > 1) seqv[k].left--;
-		if (!sp.mute_s) {
+		for (int k = 0; k < NHELD; k++) if (held[k].trk >= 0 && held[k].src == SRC_SEQ && held[k].left > 1) held[k].left--;
+		for (int k = 0; k < NSYN; k++) {
+			const TrackSeq *q = &ts[k];
+			int sl = q->len, s = seq_next[k] % sl;
+			seq_next[k] = step_for(&seq_walk[k], t + 1, s, q->mode, q->amt, sl);
+			synth_step[k] = s;
+			if (q->mute) { held_off_all(SRC_SEQ, k); continue; }
 			for (int i = 0; i < SEQ_POLY; i++) {
-				int n = sq[s][i];
-				if (n >= 0) seq_note_on(scale_note(n + sp.transpose), sq_len[s][i] < sl ? sq_len[s][i] : sl);
+				int n = sq[k][s][i];
+				if (n >= 0) held_on(SRC_SEQ, k, scale_note(n + q->transpose), sq_len[k][s][i] < sl ? sq_len[k][s][i] : sl);
 			}
-		} else seq_notes_off();
+		}
 	}
 	gate_done = 0;
 	int click = sp.metronome && (t % 4) == 0;
@@ -198,25 +220,27 @@ LoopEv  loop_ev[LOOP_MAX];
 int     loop_n = 0, loop_bars = 2, loop_mute = 0;
 volatile uint8_t loop_run = 0, loop_rec = 0;
 volatile int     loop_pos = 0;
-static uint8_t loop_pass = 0, rec_pass_of[128];
+static uint8_t loop_pass = 0, rec_pass_of[4][128];
 static int32_t loop_last = -1;
-static int     loop_id[128];
 
 int seq_loop_len(void) { return loop_bars * 16 * LQ; }
 static int32_t loop_pos_now(void) {
 	int32_t len = tick_us(tick), L = loop_bars * 16;
 	return (int32_t) ((tick % (uint32_t) L) * LQ) + phase_us / (len / LQ + 1);
 }
-static void loop_notes_off(void) {
-	for (int n = 0; n < 128; n++) if (loop_id[n] >= 0) { synth_seq_off(loop_id[n]); loop_id[n] = -1; }
-}
+static void loop_notes_off(void) { held_off_all(SRC_LOOP, -1); }
 static void loop_fire(const LoopEv *e) {
-	int note = e->note;
+	int note = e->note, t = e->trk;
+	if (t == LT_DRUM) {                                       /* a drum hit: no note-off */
+		if ((e->flags & 0x80) && !loop_mute && !sp.mute_d) drum_trigger(note % NDRUM, 100);
+		return;
+	}
+	if (t >= NSYN) return;
 	if (e->flags & 0x80) {
-		if (loop_id[note] >= 0) synth_seq_off(loop_id[note]);
-		loop_id[note] = loop_mute ? -1 : synth_seq_on(note, 100);
+		if (loop_mute || ts[t].mute) held_off(SRC_LOOP, t, note);
+		else held_on(SRC_LOOP, t, note, 255);
 		cloud_particle(note * 21, 3, 0x6090e0);
-	} else if (loop_id[note] >= 0) { synth_seq_off(loop_id[note]); loop_id[note] = -1; }
+	} else held_off(SRC_LOOP, t, note);
 }
 static void loop_1ms(void) {
 	int32_t pos = loop_pos_now();
@@ -288,6 +312,16 @@ void loop_rec_toggle(void) {
 	irq_restore(s);
 }
 void loop_clear(void) { uint32_t s = irq_save(); loop_n = 0; loop_notes_off(); irq_restore(s); }
+void loop_clear_track(int lt) {
+	uint32_t s = irq_save();
+	int j = 0;
+	for (int i = 0; i < loop_n; i++) if (loop_ev[i].trk != lt) loop_ev[j++] = loop_ev[i];
+	loop_n = j;
+	if (lt < NSYN) held_off_all(SRC_LOOP, lt);
+	irq_restore(s);
+}
+int loop_count(int lt) { int n = 0; for (int i = 0; i < loop_n; i++) if (loop_ev[i].trk == lt && (loop_ev[i].flags & 0x80)) n++; return n; }
+int loop_track(int tr) { return tr == TR_DRUM ? LT_DRUM : TR_SYN(tr); }
 /* take away the last pass recorded; returns 0 if there was nothing */
 int loop_undo(void) {
 	uint32_t s = irq_save();
@@ -300,14 +334,14 @@ int loop_undo(void) {
 	irq_restore(s);
 	return top >= 0;
 }
-static void loop_record(int on, int note) {
-	if (loop_n >= LOOP_MAX) { if (on) return; }
-	if (on) rec_pass_of[note] = loop_pass;
-	else if (loop_n >= LOOP_MAX) return;
+static void loop_record(int lt, int on, int note) {
+	if (loop_n >= LOOP_MAX || note < 0 || note > 127) return;
+	if (on) rec_pass_of[lt][note] = loop_pass;
 	LoopEv *e = &loop_ev[loop_n++];
 	e->pos = (uint16_t) loop_pos_now();
 	e->note = (uint8_t) note;
-	e->flags = (uint8_t) ((on ? 0x80 : 0) | (on ? loop_pass : rec_pass_of[note]));
+	e->trk = (uint8_t) lt; e->pad = 0;
+	e->flags = (uint8_t) ((on ? 0x80 : 0) | (on ? loop_pass : rec_pass_of[lt][note]));
 }
 void seq_stop_all(void) {
 	uint32_t s = irq_save();
@@ -315,6 +349,13 @@ void seq_stop_all(void) {
 	irq_restore(s);
 }
 void seq_panic(void) { uint32_t s = irq_save(); seq_notes_off(); loop_notes_off(); irq_restore(s); }
+/* TRACKS screen: SEQ + DRUM together. Anything playing: stop all. */
+void seq_play_all_toggle(void) {
+	uint32_t s = irq_save();
+	if (playing) { seq_run = drum_run = 0; loop_run = loop_rec = 0; playing = 0; seq_notes_off(); loop_notes_off(); }
+	else { seq_run = drum_run = 1; seq_fresh = drum_fresh = 1; if (loop_n) { loop_run = 1; loop_last = -1; } start_clock_if_needed(0); }
+	irq_restore(s);
+}
 
 /* ---- DRUM RANDOM (the Studio's weights: kick on the beat, hats busy ...) ---- */
 static uint8_t rv_r[NDRUM][SEQ_STEPS], rv_a[NDRUM][SEQ_STEPS];
@@ -338,9 +379,9 @@ void drum_random_apply(void) {
 }
 
 /* ---- where "now" is, for live recording ---- */
-static int nearest_seq_step(void) {
+static int nearest_seq_step(int t) {
 	int32_t len = tick_us(tick);
-	return (phase_us > len / 2 ? seq_next : (synth_step >= 0 ? synth_step : 0)) % sp.synth_len;
+	return (phase_us > len / 2 ? seq_next[t] : (synth_step[t] >= 0 ? synth_step[t] : 0)) % ts[t].len;
 }
 static int nearest_drum_step(void) {
 	int32_t len = tick_us(tick);
@@ -354,22 +395,33 @@ int seq_white_index(int key) {
 	return w < 0 ? -1 : (key / 12) * 7 + w;
 }
 
-/* live recording state */
-static int8_t  rec_step[32], rec_slot[32], rec_note[32];
-static int32_t rec_start[32];                            /* in 1/256 steps */
+/* live recording state (1.2.1: per MIDI note, so any keyboard size works) */
+static int8_t  rec_step[128], rec_slot[128], rec_note[128], rec_trk[128];
+static int32_t rec_start[128];                           /* in 1/256 steps */
 static uint8_t entry_mask = 0;
 static int     entry_step = 0, entry_used = 0, entry_len_set = 1;
-static uint32_t held_live = 0;
+static uint8_t live_on[128];                             /* 0 = up, else 1 + the synth track it plays on */
 
 static int32_t now_steps_q8(void) { int32_t len = tick_us(tick); return (int32_t) (tick * 256 + phase_us / (len / 256 + 1)); }
 
-/* a plain key (no SHIFT): key 0..31, as the Studio's keyEvent */
-void seq_key(int key, int on, int vel) {
-	if (key < 0 || key > 31) return;
-	if (seq_sect == 3) {                                       /* DRUM section: the keys are drums (or steps) */
-		if (!on) { if (held_live & (1u << key)) { held_live &= ~(1u << key); synth_note(0, BASE_NOTE + key, 0); } return; }
-		if (drum_keys_steps) {                                  /* STEPS page: key n = step n of the chosen drum */
-			if (key < sp.drum_len) {
+/* change the track the keys play. Notes still down are let go on their track; step and drum
+ * recording switch off (the looper keeps recording: that is how takes are layered). */
+void seq_set_track(int tr) {
+	if (tr < 0 || tr >= NTRACK) return;
+	for (int n = 0; n < 128; n++) if (live_on[n]) { synth_note_t(live_on[n] - 1, 0, n, 0); live_on[n] = 0; }
+	rec_on = drec_on = 0;
+	cur_track = tr;
+	if (tr != TR_DRUM) synth_trk = TR_SYN(tr);
+}
+
+/* a played note (no SHIFT). tr = the track it plays (the selected one, or by MIDI channel),
+ * note = the MIDI note as played (its real pitch), key = note - KEY 1 (for drums and step keys). */
+void seq_note(int tr, int note, int key, int on, int vel) {
+	if (note < 0 || note > 127) return;
+	if (tr == TR_DRUM) {                                       /* DRUM track: the keys are drums (or steps) */
+		if (!on) return;
+		if (drum_keys_steps && tr == cur_track) {               /* STEPS page: key n = step n of the chosen drum */
+			if (key >= 0 && key < sp.drum_len) {
 				uint8_t *c = &dpat[drum_sel][key];
 				*c = (uint8_t) ((*c + 1) % 3);
 				if (*c) drum_trigger(drum_sel, *c == 2 ? 100 : 62);
@@ -377,43 +429,53 @@ void seq_key(int key, int on, int vel) {
 			}
 			return;
 		}
-		int w = seq_white_index(key);
+		int k = (key >= 0 && key < 32) ? key : ((key % 24) + 24) % 24;   /* outside the 32 keys: repeat */
+		int w = seq_white_index(k);
 		if (w < 0) return;
 		int d = w % NDRUM;
-		drum_sel = d;
+		if (tr == cur_track) drum_sel = d;
 		drum_trigger(d, 100);
+		if (loop_rec && loop_run) { uint32_t s = irq_save(); loop_record(LT_DRUM, 1, d); irq_restore(s); return; }
 		if (drec_on && drum_run) dpat[d][nearest_drum_step()] = 1;
 		return;
 	}
-	if (on) held_live |= 1u << key; else held_live &= ~(1u << key);
-	synth_note(on, BASE_NOTE + key, vel);
+	int t = TR_SYN(tr);
+	if (on) live_on[note] = (uint8_t) (t + 1);
+	else {
+		if (!live_on[note]) return;
+		t = live_on[note] - 1;                                 /* let go on the track it started on */
+		live_on[note] = 0;
+	}
+	synth_note_t(t, on, note, vel);
+	int played = note + 12 * trk_oct[t];
+	if (played < 0 || played > 127) return;
 	if (loop_rec && loop_run) {                                /* the looper takes everything played */
 		uint32_t s = irq_save();
-		loop_record(on, BASE_NOTE + key + 12 * synth_octave);
+		loop_record(t, on, played);
 		irq_restore(s);
 		return;
 	}
-	if (seq_sect != 2 || !rec_on || loop_page) return;
-	int note = BASE_NOTE + key + 12 * synth_octave, len = sp.synth_len;
+	if (seq_sect != 2 || !rec_on || loop_page || t != synth_trk) return;
+	int len = ts[t].len;
 	uint32_t s = irq_save();
 	if (seq_run) {
 		int32_t now = now_steps_q8();
 		if (on) {
-			int st = nearest_seq_step();
-			rec_step[key] = (int8_t) st; rec_note[key] = (int8_t) note; rec_start[key] = now;
-			rec_slot[key] = (int8_t) add_note(st, (int8_t) note, 1);
-		} else if (rec_step[key] >= 0) {
-			int st = rec_step[key], sl = rec_slot[key];
-			int l = (now - rec_start[key] + 128) >> 8;
+			int st = nearest_seq_step(t);
+			rec_step[note] = (int8_t) st; rec_note[note] = (int8_t) played; rec_start[note] = now; rec_trk[note] = (int8_t) t;
+			rec_slot[note] = (int8_t) add_note(t, st, (int8_t) played, 1);
+		} else if (rec_step[note] >= 0) {
+			int st = rec_step[note], sl = rec_slot[note], rt = rec_trk[note];
+			int l = (now - rec_start[note] + 128) >> 8;
 			if (l < 1) l = 1;
-			if (l > len) l = len;
-			if (sq[st][sl] == rec_note[key]) sq_len[st][sl] = (uint8_t) l;
-			rec_step[key] = -1;
+			if (l > ts[rt].len) l = ts[rt].len;
+			if (sq[rt][st][sl] == rec_note[note]) sq_len[rt][st][sl] = (uint8_t) l;
+			rec_step[note] = -1;
 		}
 	} else {                                                   /* step entry: hold a chord, let go, the cursor moves past it */
 		if (on) {
 			if (!entry_held) { entry_step = seq_cursor % len; entry_mask = 0; entry_len = 1; }
-			entry_mask |= (uint8_t) (1u << add_note(entry_step, (int8_t) note, (uint8_t) entry_len));
+			entry_mask |= (uint8_t) (1u << add_note(t, entry_step, (int8_t) played, (uint8_t) entry_len));
 			entry_len_set = entry_len;
 			entry_held++; entry_used = 1;
 		} else if (entry_held && --entry_held == 0 && entry_used) {
@@ -429,17 +491,16 @@ void seq_entry_len(int l) {
 	if (l < 1) l = 1;
 	if (l > SEQ_STEPS) l = SEQ_STEPS;
 	entry_len = entry_len_set = l;
-	for (int i = 0; i < SEQ_POLY; i++) if (entry_mask & (1u << i)) sq_len[entry_step][i] = (uint8_t) l;
+	for (int i = 0; i < SEQ_POLY; i++) if (entry_mask & (1u << i)) sq_len[synth_trk][entry_step][i] = (uint8_t) l;
 }
 
-void seq_clear_step(int st) { uint32_t s = irq_save(); for (int i = 0; i < SEQ_POLY; i++) { sq[st][i] = -1; sq_len[st][i] = 1; } irq_restore(s); }
-int  seq_count(void) { int n = 0; for (int s = 0; s < SEQ_STEPS; s++) for (int i = 0; i < SEQ_POLY; i++) if (sq[s][i] >= 0) n++; return n; }
+void seq_clear_step(int st) { uint32_t s = irq_save(); for (int i = 0; i < SEQ_POLY; i++) { sq[synth_trk][st][i] = -1; sq_len[synth_trk][st][i] = 1; } irq_restore(s); }
+int  seq_count(void) { int n = 0; for (int s = 0; s < SEQ_STEPS; s++) for (int i = 0; i < SEQ_POLY; i++) if (sq[synth_trk][s][i] >= 0) n++; return n; }
 
 void seq_init(void) {
-	seq_clear(); drum_clear();
+	memset(sq, -1, sizeof sq); memset(sq_len, 1, sizeof sq_len); drum_clear();
 	memset(rec_step, -1, sizeof rec_step);
-	for (int k = 0; k < NSEQV; k++) seqv[k].id = -1;
-	for (int n = 0; n < 128; n++) loop_id[n] = -1;
+	for (int k = 0; k < NHELD; k++) held[k].trk = -1;
 	drum_random_new();
 	seq_hook_1ms = seq_1ms;
 }

@@ -7,6 +7,7 @@
 #include "usb_midi_host.h"
 
 static volatile bool connected = false;
+static uint8_t dev_idx = 0;
 
 void usb_midi_host_init(void) {
 	tusb_rhport_init_t host_init = { .role = TUSB_ROLE_HOST, .speed = TUSB_SPEED_AUTO };
@@ -18,7 +19,13 @@ void usb_midi_host_task(void) { tuh_task(); }
 
 bool usb_midi_host_connected(void) { return connected; }
 
-void tuh_midi_mount_cb(uint8_t idx, const tuh_midi_mount_cb_t *m) { (void) idx; (void) m; connected = true; }
+/* 0.5.2: what the last USB event was, for the LED (0 none, 1 device seen, 2 MIDI ready, 3 unplugged) */
+static volatile uint8_t usb_event = 0;
+uint8_t usb_midi_host_event(void) { uint8_t e = usb_event; usb_event = 0; return e; }
+
+void tuh_mount_cb(uint8_t daddr) { (void) daddr; if (usb_event != 2) usb_event = 1; }
+void tuh_umount_cb(uint8_t daddr) { (void) daddr; usb_event = 3; }
+void tuh_midi_mount_cb(uint8_t idx, const tuh_midi_mount_cb_t *m) { (void) m; dev_idx = idx; connected = true; usb_event = 2; }
 void tuh_midi_umount_cb(uint8_t idx) { (void) idx; connected = false; }
 
 void tuh_midi_rx_cb(uint8_t idx, uint32_t xferred_bytes) {
@@ -30,3 +37,17 @@ void tuh_midi_rx_cb(uint8_t idx, uint32_t xferred_bytes) {
 }
 
 void tuh_midi_tx_cb(uint8_t idx, uint32_t xferred_bytes) { (void) idx; (void) xferred_bytes; }
+
+/* WZE Link 0.5: a message from the PS1 to the keyboard, as SysEx F0 7D 57 <data> F7
+ * (7D = the MIDI "non-commercial" ID, 57 = 'W'). Data is 7-bit already. */
+bool usb_midi_host_send_msg(const volatile uint8_t *data, uint8_t len) {
+	if (!connected) return false;
+	uint8_t buf[3 + 64 + 1];
+	uint32_t n = 0;
+	buf[n++] = 0xF0; buf[n++] = 0x7D; buf[n++] = 0x57;
+	for (uint8_t i = 0; i < len && i < 64; i++) buf[n++] = data[i] & 0x7F;
+	buf[n++] = 0xF7;
+	uint32_t sent = tuh_midi_stream_write(dev_idx, 0, buf, n);
+	tuh_midi_write_flush(dev_idx);
+	return sent == n;
+}

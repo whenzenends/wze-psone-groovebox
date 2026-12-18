@@ -12,7 +12,7 @@
  * presses UP then X (Memory Card in the BIOS menu) until the card's directory is read
  * (FreePSXBoot fires then), then stops answering as a controller for good.
  * It re-arms when the console has been quiet for HF_REARM_MS (switched off). */
-#define WZE_LINK_VERSION   "0.3"
+#define WZE_LINK_VERSION   "0.5.2"
 #define HF_ENABLED         1
 #define HF_START_POLLS     120      // pad polls (~50-60 per second) before the first press
 #define HF_CYCLE_POLLS     36       // one UP tap + one X tap per cycle

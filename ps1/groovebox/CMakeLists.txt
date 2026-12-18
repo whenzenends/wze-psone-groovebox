@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.21)
 project(
 	wzegroovebox
 	LANGUAGES    C ASM
-	VERSION      1.0.0
+	VERSION      1.2.1
 	DESCRIPTION  "WZE Groovebox 1.0: the WZE-50 Studio on the PlayStation sound chip"
 )
 
@@ -13,10 +13,11 @@ psn00bsdk_add_executable(groovebox GPREL ${_src})
 target_include_directories(groovebox PRIVATE src)
 target_link_options(groovebox PRIVATE "-Wl,-Map=${PROJECT_BINARY_DIR}/groovebox.ld.map")
 
-# Size check: must fit the FreePSXBoot memory card image. Budget 96 KB, hard limit 112 KB.
+# Size check (1.2): since 1.1 the WZE loader streams the program from the Pico's file area into
+# RAM below 0x80100000, so the old 112 KB card limit is gone. Budget 256 KB, hard limit 896 KB.
 add_custom_command(TARGET groovebox POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -DEXE=${PROJECT_BINARY_DIR}/groovebox.exe
-	        -DBUDGET=98304 -DMAX=114688 -P ${PROJECT_SOURCE_DIR}/tools/size_check.cmake
+	        -DBUDGET=262144 -DMAX=917504 -P ${PROJECT_SOURCE_DIR}/tools/size_check.cmake
 	VERBATIM)
 
 # Size: the screens and the sequencer are big switch tables -> optimise for size; the drum

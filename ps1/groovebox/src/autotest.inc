@@ -14,17 +14,17 @@
 	};
 	for (unsigned i = 0; i < sizeof(mid) / sizeof(mid[0]); i++) if (mid[i].f == (int) frame) input_midi_inject(mid[i].p);
 	static const struct { int16_t f; uint8_t b; } pad[] = {
-		{ 150, 5 }, { 155, 5 }, { 160, 5 }, { 165, 14 },      /* HOME -> DRUM (STEPS page) */
+		{ 145, 9 },                                            /* 1.2: R2 -> the DRUM track */
+		{ 150, 5 }, { 155, 5 }, { 160, 5 }, { 165, 14 },      /* HOME -> STEPS = DRUM (STEPS page) */
 		{ 170, 6 },                                            /* DOWN: SNARE */
 		{ 180, 5 }, { 183, 5 }, { 186, 5 }, { 189, 5 },        /* cursor to step 5 */
 		{ 192, 14 }, { 195, 14 },                              /* X X: accent */
 		{ 200, 4 },                                            /* UP: KICK */
 		{ 215, 0 },                                            /* SELECT: drum play */
-		{ 300, 12 }, { 305, 7 }, { 310, 14 },                  /* -> SEQ */
-		{ 315, 10 },                                           /* L1 -> LOOP page */
+		{ 300, 12 }, { 305, 8 }, { 307, 5 }, { 310, 14 },     /* HOME, L2 -> LEAD, RIGHT -> LOOPER, open (1.2.1) */
 		{ 320, 15 },                                           /* SQUARE: loop rec */
 		{ 650, 15 },                                           /* rec off */
-		{ 950, 12 }, { 955, 5 }, { 960, 5 }, { 965, 14 },      /* -> SETTINGS */
+		{ 950, 12 }, { 955, 5 }, { 965, 14 },                  /* -> SETTINGS */
 		{ 970, 11 },                                           /* R1: MIDI page */
 		{ 975, 14 },                                           /* X: learn */
 	};

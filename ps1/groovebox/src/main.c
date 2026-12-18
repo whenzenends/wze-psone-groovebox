@@ -20,6 +20,7 @@
 #include "ui/ui.h"
 #include "ui/screens.h"
 #include "io/midimap.h"
+#include "io/link.h"
 #include "data/intro.h"
 
 static void on_note(int on, int note, int vel, int ch) { midimap_note(on, note, vel, ch); }
@@ -39,7 +40,10 @@ int main(int argc, const char *argv[]) {
 	spu_master(90);
 
 	input_frame(0);
-	intro_run(input_any_pressed);
+	/* Started by the WZE loader (1.1)? It has already played the intro while loading us. */
+	volatile uint32_t *boot_flag = (volatile uint32_t *) 0x1F8003F0;   /* scratchpad */
+	if (*boot_flag == 0x49455A57u) *boot_flag = 0;                      /* "WZEI" */
+	else intro_run(input_any_pressed);
 	screens_init();
 
 	uint32_t frame = 0;
@@ -50,11 +54,19 @@ int main(int argc, const char *argv[]) {
 #ifdef SHOTS
 #include "shots.inc"
 #endif
+#ifdef ENCTEST
+#include "enctest.inc"
+#endif
+#ifdef TRKTEST
+#include "trktest.inc"
+#endif
 		Input in = input_frame(on_note);
+		midimap_encoder_apply(&in);                /* WZE-50 encoder turns/clicks as pad presses */
 		screens_pad(&in);
 		cloud_update();
 		if (sys_ms - screens_drum_edit_ms() > 250) drums_service();
 		screens_draw();
+		{ char st[64]; screens_status(st, sizeof st); link_status(st); }   /* the keyboard's screen */
 		frame++;
 	}
 }

@@ -1,72 +1,88 @@
-# WZE Groovebox 1.0
+# WZE Groovebox 1.2.1
 
-The PS1 program: a groovebox played from a MIDI keyboard. Every sound is made live by the PS1's sound
-chip (SPU) and its hardware reverb. It is loaded into the console's RAM from the memory card and runs
-from there; there is no disc.
+The PS1 program: a four-track groovebox played from a MIDI keyboard. Every sound is made live by the
+PS1's sound chip (SPU) and its hardware reverb. It runs from the console's RAM; there is no disc.
 
-The sounds, drums and sequencer are ported from **WZE-50 Studio**, my earlier synth for the same
+Since 1.1 it is not on the memory card itself. The card holds the small **WZE loader**
+(`ps1/wze-loader`), which plays the WhenZenEnds intro while it reads the Groovebox from the Zero's
+flash at about 39 KB/s. Ready-made: `downloads/WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2` (BIOS 4.5 PAL
+only; other consoles: `pico/card-image/README.md`).
+
+The sounds, drums and sequencer started as a port of **WZE-50 Studio**, my earlier synth for the same
 keyboard on a Pico 2 (the code comments call it "the Studio").
 
-Ready-made card image: `downloads/WZE-Groovebox-1.0-card-image-BIOS-4.5-slot1.uf2` (BIOS 4.5 PAL only;
-see `pico/card-image/README.md` for other consoles).
-
 ## What it needs
-- MIDI comes in through **WZE Link** (`pico/wze-link`), which answers on controller port 1. With the
-  original PicoMemcard firmware the program still starts, but there's no MIDI.
-- A game controller in **port 2** (port 1 is taken by WZE Link).
+- **WZE Link 0.4 or newer** on the Zero (`pico/wze-link`): it serves the program to the loader and
+  passes MIDI in. With 0.5 the Groovebox also sends what you're changing to the WZE-50's screen.
+- A game controller in **port 2** (port 1 is taken by WZE Link). The pad alone can do everything
+  except play notes.
 - PAL or NTSC is picked from the console's BIOS. Only PAL has been tested.
 
-## What's in it
-- **SOUNDS**: 10 presets, 3 engines (WAVES, 8-BIT, FM), ADSR, tone, mono/glide, hold, octave,
-  13 user slots (kept in RAM only for now). RESO and CRUNCH show "n/a": the PS1 has no filter.
-- **FX** (pages CLOUD, GRAINS, SPACE): a cloud of grains of the current sound on the notes you play,
-  sent into the PS1's own reverb. Modes MOSAIC, HAZE, TUNNEL, STRUM, BLOCKS (starts OFF). Grains play
-  while keys are held and for a moment after. FREEZE holds the reverb tail. The screen shows the
-  reverb as rings, with a dot per grain.
-- **SEQ** (pages STEPS, PLAY, SCALE, LOOP): 32 steps x 3 notes with lengths, live record or step entry,
-  10 step orders, transpose, root/scale/drift. **LOOP**: a looper of 1/2/4/8 bars at the BPM; with REC on,
-  everything you play is kept with its timing (to 1/32 of a step) and overdubbed each pass; CIRCLE
-  undoes the last pass.
-- **DRUM** (pages STEPS, PLAY, MODE, KIT, TYPE): 8 drums and 12 kits, rendered into sound memory
-  (22 kHz) in the background; 8 x 32 steps, hit/accent, chance, random, own step order. STEPS shows
-  one drum in big steps: LEFT/RIGHT step, UP/DOWN drum, X hit/accent/off, keys 1-32 = steps.
-  Elsewhere the white keys play the drums.
-- **SETTINGS** (VOLUME, MIDI, SYSTEM): volumes, click; MIDI channel (default: any), key 1 (default F3),
-  SHIFT and LEARN (press X, then your lowest key, then the key or pedal to use as SHIFT); hold and octave.
+## The four tracks
+| Track | Sound | Notes at once |
+|---|---|---|
+| DRUM | 8 drums, 12 kits, rendered into sound memory (22 kHz) | 8 |
+| BASS | the synth, mono + glide by default | 2 (1 with detune / FM) |
+| CHORDS | one key plays a whole chord: IN KEY (follows the scale), MAJOR, MINOR, SEVENTH, MAJ 7, MIN 7, SUS 2, SUS 4, DIM, POWER | 2 chords (1 with detune / FM) |
+| LEAD | the synth | 4 (2 with detune / FM) |
 
-Not yet: saving to the memory card. Settings and user sounds are lost at power-off.
+Each track has a fixed colour on every screen. The keys play the selected track; the screens follow it.
+
+## Screens (HOME tiles)
+- **TRACKS**: one row per track (sound, steps, volume, mute, reverb, looper notes). Values: TRACK,
+  VOLUME, MUTE, REVERB.
+- **SOUNDS**: 14 presets (incl. SUB, SQR, DUO BASS, WAVES PAD), 3 engines (WAVES, 8-BIT, FM), ADSR,
+  tone, mono/glide, hold, octave, 13 user slots; page TRACK: chord type (drawn on a keyboard),
+  reverb, mute, notes at once. RESO and CRUNCH show "n/a": the PS1 has no filter. On the DRUM track:
+  kit, engine, level, and per drum tune, decay, tone, volume.
+- **FX**: a cloud of grains on the notes you play, into the PS1's reverb (modes MOSAIC, HAZE, TUNNEL,
+  STRUM, BLOCKS); FREEZE holds the reverb tail; the PS1's 9 reverb types (ROOM … DELAY) or OFF.
+- **STEPS**: per synth track 32 steps x 3 notes with lengths, live record or step entry, 10 step
+  orders, transpose; root / scale / drift shared. On the DRUM track: 8 x 32 steps, hit / accent,
+  chance, random, its own step order.
+- **LOOPER**: 1/2/4/8 bars at the BPM. With REC on, everything you play is kept with its timing and
+  its track, so takes layer: record the bass, switch track, record chords over it, add drums.
+- **SETTINGS**: volumes, click; MIDI channel (ANY, 1–16, or `1-4 TRKS` = channels 1–4 play DRUM,
+  BASS, CHORDS, LEAD), key 1, SHIFT and LEARN; hold and octave.
+
+Not yet: saving. Songs, settings and user sounds are lost at power-off.
 
 ## Controls
-Pad (port 2):
-- HOME: D-pad picks a section, X opens it.
-- Everywhere: LEFT/RIGHT pick a value, UP/DOWN change it, L1/R1 page, TRIANGLE = HOME,
-  SELECT = play/pause (DRUM track in DRUM, SEQ track elsewhere).
-- START = SHIFT: + LEFT/RIGHT volume, + X all notes off, + SELECT stop both, hold alone = key map.
-- SOUNDS: X test note. FX: X burst, SQUARE freeze, CIRCLE dice.
-- SEQ/DRUM: SQUARE = record; X = the step under the cursor (DRUM hit/accent/off, SEQ listen);
-  CIRCLE tap = DRUM random / SEQ clear step / LOOP undo; CIRCLE hold = clear the track.
-- LOOP: SELECT play/stop, SQUARE rec. SETTINGS > MIDI: X = learn.
+**Pad (port 2), the same on every screen:**
 
-Keyboard: plain keys play (in DRUM the white keys are the drums); notes outside the 32 keys still
-play the synth. **SHIFT + key = shortcuts**, laid out for 32 keys (key 1 = the key set as key 1):
-- My WZE-50 keyboard sends SHIFT + key on MIDI channel 16 and SHIFT itself as CC 1 on channel 16.
-  This always works: notes on channel 16 are read as shortcuts unless you set the MIDI channel to 16.
-- With any other keyboard, set a SHIFT key or pedal in SETTINGS > MIDI > LEARN; SHIFT + key then works
-  the same way.
+| Button | Does |
+|---|---|
+| SELECT | play / stop everything |
+| SQUARE | record (STEPS: into the steps; everywhere else: into the looper, on the selected track) |
+| CIRCLE | tap = undo (STEPS: clear the step), hold = clear (the track's steps, or its looper take) |
+| X | do: open, test note, FX burst, listen to a step, drum hit; hold for more (FX dice, DRUM random roll) |
+| TRIANGLE | HOME |
+| L1 / R1 | page (LEFT / RIGHT past the last value also turns the page) |
+| L2 / R2 | track |
+| LEFT/RIGHT, UP/DOWN | pick a value, change it. DRUM steps page: LEFT/RIGHT step, UP/DOWN drum |
+| START + … | LEFT/RIGHT master volume · X all notes off · SELECT stop · CIRCLE clear the whole loop · hold alone = key map |
 
-Hold SHIFT alone to see the key map on screen. Shortcuts: keys 29/31 = SEQ/DRUM play everywhere;
-SOUNDS 1/32 octave, white keys presets, black keys user slots; FX white keys = space (reverb type),
-black 1-6 = cloud mode, 7 = burst, 32 = freeze; SEQ 1 play, hold 2 clear, 3 rec, 5/7/8/10 pages;
-DRUM 1 play, hold 2 clear, 3 rec, 5 play, 7 mode, 8 type, 10 keys = steps, 12 random, 13 kit.
+**Keyboard:** every key plays and records the selected track at its real pitch. On the DRUM track the
+white keys are the drums (on the drum steps page the keys are the steps). **SHIFT + key = shortcuts**,
+laid out for 32 keys from key 1: the WZE-50 sends them on channel 16; any other keyboard needs a SHIFT
+key or pedal set in SETTINGS > MIDI > LEARN. Hold SHIFT alone for the key map. Main ones: keys 29 / 31
+SEQ / DRUM play; SOUNDS 1 / 32 octave, white keys presets, black keys user slots (tap load, hold save);
+FX white keys = reverb space, black 1–6 cloud mode, 7 burst, 32 freeze; STEPS 1 play, hold 2 clear,
+3 rec; LOOPER 1 play, 2 undo, 3 rec; DRUM 12 random, 13 kit.
+
+**WZE-50 encoder** (channel 16 CCs, sketch 1.2.1): turn = UP/DOWN, SHIFT + click = switch to
+LEFT/RIGHT, click = X, hold = HOME, SHIFT + turn = track.
 
 ## Build
-Needs [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK) (tested with its `mipsel-linux-gnu` toolchain build), CMake and Ninja.
-The program must stay under 112 KB to fit on the card (1.0 is 96 KB).
+Needs [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK) (tested with its `mipsel-linux-gnu`
+toolchain build), CMake and Ninja. The size limit is the loader's buffer (896 KB); 1.2.1 is 110 KB.
 
     export PSN00BSDK_LIBS=/opt/psn00bsdk/lib/libpsn00b PSN00BSDK_TARGET=mipsel-linux-gnu PATH=/opt/psn00bsdk/bin:$PATH
     sh build.sh            # -> build/groovebox.exe
-    sh build.sh AUTOTEST   # scripted MIDI and pad input for emulator tests (src/autotest.inc)
-Drum renderer test on the desktop: `gcc -O2 -Isrc tools/drumtest.c src/snd/drumgen.c -lm`.
-No 64-bit division anywhere (it hangs on the PS1 with this toolchain).
+    sh build.sh TRKTEST    # scripted input for emulator tests (also AUTOTEST, ENCTEST; src/*.inc)
 
-Licence: GPL v3 (see `LICENSE` at the top of the repo).
+Then put it on a card with the loader: `ps1/wze-loader/README.md`. Drum renderer test on a computer:
+`gcc -O2 -Isrc tools/drumtest.c src/snd/drumgen.c -lm`. No 64-bit division anywhere (it hangs on the
+PS1 with this toolchain).
+
+Licence: GPL v3 (`LICENSE` at the top of the repo).

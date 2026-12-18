@@ -26,7 +26,7 @@ extern "C" {
 #define CFG_TUSB_MEM_SECTION
 #define CFG_TUSB_MEM_ALIGN        __attribute__ ((aligned(4)))
 
-#define CFG_TUH_ENUMERATION_BUFSIZE 256
+#define CFG_TUH_ENUMERATION_BUFSIZE 1024   /* 0.5.1: big composite devices (OP-Z) */
 #define CFG_TUH_HUB               1                 /* keyboards with a built-in hub still work */
 #define CFG_TUH_DEVICE_MAX        (3 * CFG_TUH_HUB + 1)
 #define CFG_TUH_MIDI              CFG_TUH_DEVICE_MAX

@@ -21,6 +21,40 @@
 #define PAD_TOP 0x01
 #define PAD_READ 0x42
 
+/* ---- WZE Link 0.4: file area ---------------------------------------------------
+ * Read-only files in flash after the card storage, served in 256-byte blocks:
+ *   host: 81 cmd 00 BH BL 00*256 00 00     (cmd 'F' = normal timing, 'Q' quick / 'V' very quick ACK)
+ *   card: -- flag 5A 5D 00 data*256 chk end (chk = BH^BL^data, end 'G' ok / 'N' bad block)
+ * 'Q' switches the bus state machines to a faster clock for the data part, so the
+ * ACK comes ~5 us after each byte instead of ~15 us. Back to normal when SEL goes high. */
+#define FILE_CMD_SLOW 0x46
+#define FILE_CMD_FAST 0x51
+#define FILE_CMD_VFAST 0x56				/* 'V': even quicker ACK (test3) */
+#ifndef FILE_AREA_PTR
+#define FILE_AREA_PTR ((const uint8_t *) 0x10060000)
+#endif
+#define FILE_AREA_BLOCKS 6656			/* 0x10060000 .. 0x10200000 */
+
+/* ---- WZE Link 0.5: messages from the PS1 to the MIDI keyboard ------------------------
+ *   host: 81 'M' 00 LEN data*LEN chk 00     (chk = LEN ^ data; data 7-bit, LEN <= 60)
+ *   card: -- flag 5A 5D 00 00*LEN 00 end     (end 'G' = taken, 'N' = bad checksum or too long)
+ * Core 0 sends each message to the USB keyboard as SysEx F0 7D 57 data F7 (7D = non-commercial
+ * ID, 57 = 'W'). If core 0 hasn't sent the last one yet the new one is dropped; the PS1 repeats
+ * its status every second, so nothing stays stale. */
+#define MSG_CMD 0x4D
+#define MSG_MAX 60
+static uint8_t m_len, m_i, m_chk, m_ok, m_buf[MSG_MAX];
+volatile uint8_t wze_msg[MSG_MAX], wze_msg_len;
+volatile bool wze_msg_ready = false;
+volatile uint32_t wze_msg_count = 0;
+#define FAST_CLKDIV 20					/* 125 MHz / 20 = 6.25 MHz (normal: 50): ACK ~5 us after a byte */
+#define VFAST_CLKDIV 10					/* 12.5 MHz: ACK ~2.5 us after a byte, 0.5 us long */
+static const uint8_t f_zero[256];
+static const uint8_t *f_ptr = f_zero;
+static uint8_t f_cmd, f_bh, f_chk, f_end;
+static uint16_t f_j;
+static volatile bool f_fast_on = false;
+
 uint smSelMonitor;
 uint smCmdReader;
 uint smDatReader;
@@ -48,6 +82,12 @@ enum states {
 	PE_ID,		/* WZE: emulated controller 1, after 0x01 */
 	PE_DATA,	/* reply bytes (buttons, or MIDI events) */
 	PE_END,
+	F_HDR,		/* WZE 0.4: file block read, header bytes */
+	F_DATA,		/* data, checksum, end byte */
+	F_END,
+	M_HDR,		/* WZE 0.5: message for the keyboard */
+	M_DATA,
+	M_END,
 };
 
 /* ---- WZE Link: hands-free boot ------------------------------------------------- */
@@ -89,6 +129,12 @@ void __not_in_flash_func(pio0_irq0)() {
 	// Reset the state machines and sim thread, transaction has ended
 	pio_set_sm_mask_enabled(pio0, 1 << smCmdReader | 1 << smDatReader | 1 << smDatWriter, false);
 	pio_restart_sm_mask(pio0, 1 << smCmdReader | 1 << smDatReader | 1 << smDatWriter);
+	if (f_fast_on) {	/* WZE 0.4: back to the normal bus timing after a quick file read */
+		pio_sm_set_clkdiv_int_frac(pio0, smCmdReader, SLOW_CLKDIV, 0);
+		pio_sm_set_clkdiv_int_frac(pio0, smDatReader, SLOW_CLKDIV, 0);
+		pio_sm_set_clkdiv_int_frac(pio0, smDatWriter, SLOW_CLKDIV, 0);
+		f_fast_on = false;
+	}
 	pio_sm_exec(pio0, smCmdReader, pio_encode_jmp(offsetCmdReader));	// restart smCmdReader PC
 	pio_sm_exec(pio0, smDatReader, pio_encode_jmp(offsetDatReader));	// restart smDatReader PC
 	pio_sm_exec(pio0, smDatWriter, pio_encode_jmp(offsetDatWriter));	// restart smDatWriter PC
@@ -232,6 +278,19 @@ void __not_in_flash_func(state_machine_tick)(uint8_t data) {
 					valid_command = true;
 					command_state = MC_EXECUTE_ID;
 					break;
+				case MSG_CMD:
+					m_i = 0;
+					write_byte_blocking(pio0, smDatWriter, MC_ID1);
+					next_state = M_HDR;
+					break;
+				case FILE_CMD_SLOW:
+				case FILE_CMD_FAST:
+				case FILE_CMD_VFAST:
+					f_cmd = data; f_j = 0;
+					hf_armed = false;	/* the WZE loader is running: no hands-free presses */
+					write_byte_blocking(pio0, smDatWriter, MC_ID1);
+					next_state = F_HDR;
+					break;
 				default:
 					valid_command = false;
 					next_state = MC_IDLE;
@@ -352,6 +411,75 @@ void __not_in_flash_func(state_machine_tick)(uint8_t data) {
 			}
 			sm_byte_counter++;
 			break;
+		case F_HDR:		/* f_j: 0 = filler, 1 = BH, 2 = BL */
+			if (f_j == 0) {
+				write_byte_blocking(pio0, smDatWriter, MC_ID2);
+				f_j = 1;
+			} else if (f_j == 1) {
+				f_bh = data;
+				write_byte_blocking(pio0, smDatWriter, 0x00);
+				f_j = 2;
+			} else {
+				/* No copying here: the ACK for this byte comes ~12 us after it, and a 256-byte
+				   copy from flash plus a checksum loop probably took longer than that (0.4-test, 14 Dec:
+				   first PSone test: no valid reply). Bytes are now read
+				   one by one from flash as they go out, and the checksum is built on the way. */
+				uint32_t blk = ((uint32_t) f_bh << 8) | data;
+				if (blk < FILE_AREA_BLOCKS) { f_ptr = FILE_AREA_PTR + blk * 256; f_end = 'G'; }
+				else { f_ptr = f_zero; f_end = 'N'; }
+				uint8_t b0 = f_ptr[0];
+				write_byte_blocking(pio0, smDatWriter, b0);
+				f_chk = f_bh ^ data ^ b0;
+				if (f_cmd != FILE_CMD_SLOW) {
+					uint16_t div = f_cmd == FILE_CMD_VFAST ? VFAST_CLKDIV : FAST_CLKDIV;
+					f_fast_on = true;
+					pio_sm_set_clkdiv_int_frac(pio0, smCmdReader, div, 0);
+					pio_sm_set_clkdiv_int_frac(pio0, smDatReader, div, 0);
+					pio_sm_set_clkdiv_int_frac(pio0, smDatWriter, div, 0);
+				}
+				f_j = 1;
+				next_state = F_DATA;
+			}
+			break;
+		case F_DATA:	/* f_j = index of the byte to send next */
+			if (f_j < 256) { uint8_t b = f_ptr[f_j]; write_byte_blocking(pio0, smDatWriter, b); f_chk ^= b; }
+			else if (f_j == 256) write_byte_blocking(pio0, smDatWriter, f_chk);
+			else { write_byte_blocking(pio0, smDatWriter, f_end); next_state = F_END; }
+			f_j++;
+			break;
+		case M_HDR:		/* m_i: 0 = filler, 1 = LEN */
+			if (m_i == 0) { write_byte_blocking(pio0, smDatWriter, MC_ID2); m_i = 1; }
+			else {
+				m_len = data; m_chk = data; m_i = 0;
+				write_byte_blocking(pio0, smDatWriter, 0x00);
+				next_state = M_DATA;
+			}
+			break;
+		case M_DATA:
+			if (m_i < m_len) {
+				if (m_i < MSG_MAX) m_buf[m_i] = data;
+				m_chk ^= data; m_i++;
+				write_byte_blocking(pio0, smDatWriter, 0x00);
+			} else {				/* this is the checksum byte */
+				m_ok = data == m_chk && m_len <= MSG_MAX;
+				write_byte_blocking(pio0, smDatWriter, m_ok ? 'G' : 'N');
+				next_state = M_END;
+			}
+			break;
+		case M_END:		/* last byte: no ACK */
+			cancel_ack();
+			if (m_ok && !wze_msg_ready) {
+				for (int i = 0; i < m_len; i++) wze_msg[i] = m_buf[i] & 0x7F;
+				wze_msg_len = m_len;
+				wze_msg_ready = true;
+			}
+			hf_armed = false;		/* the Groovebox is running */
+			next_state = MC_IDLE;
+			break;
+		case F_END:		/* last byte: no ACK */
+			cancel_ack();
+			next_state = MC_IDLE;
+			break;
 		case MC_ABORT: // something went wrong, abort
 			write_byte_blocking(pio0, smDatWriter, 0xff);
 			next_state = MC_IDLE;
@@ -448,10 +576,22 @@ _Noreturn int simulate_memory_card() {
 		uint32_t n = MIDI_ENABLED ? midi_in_count() : 0;
 		if (n != midi_seen) { midi_seen = n; led_midi(true); midi_led_until = now + 60; }
 		else if (midi_led_until && now > midi_led_until) { midi_led_until = 0; led_midi(false); led_hands_free(hf_armed); }
+		/* 0.5.2: USB diagnosis colour for 2 s (white device, cyan MIDI, red unplugged) */
+		if (MIDI_ENABLED) {
+			uint8_t ev = usb_midi_host_event();
+			if (ev) { led_usb(ev); midi_led_until = now + 2000; }
+		}
 		/* the USB host needs frequent attention: no long sleeps on core 0 any more */
 		if (MIDI_ENABLED) {
 			uint32_t t_end = now + 10;
-			while (to_ms_since_boot(get_absolute_time()) < t_end) usb_midi_host_task();
+			while (to_ms_since_boot(get_absolute_time()) < t_end) {
+				usb_midi_host_task();
+				if (wze_msg_ready) {			/* 0.5: a message from the PS1 for the keyboard */
+					usb_midi_host_send_msg(wze_msg, wze_msg_len);
+					wze_msg_count++;
+					wze_msg_ready = false;
+				}
+			}
 		} else sleep_ms(10);
 	}
 }

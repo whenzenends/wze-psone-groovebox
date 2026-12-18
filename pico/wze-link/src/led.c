@@ -89,3 +89,14 @@ void led_midi(bool on) {
 	#endif
 	(void) on;
 }
+
+/* WZE Link 0.5.2: USB diagnosis. White = a USB device answered but no MIDI part was found,
+ * cyan = MIDI ready, red = unplugged. Shown for 2 s. */
+void led_usb(uint8_t event) {
+	#ifdef RP2040ZERO
+	if (event == 1) ws2812_put_rgb(255, 255, 255);
+	else if (event == 2) ws2812_put_rgb(0, 255, 255);
+	else if (event == 3) ws2812_put_rgb(255, 0, 0);
+	#endif
+	(void) event;
+}

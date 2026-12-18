@@ -12,3 +12,5 @@ int  screens_drum_view(void);                 /* plain keys play the drums here 
 void screens_draw(void);
 uint32_t screens_drum_edit_ms(void);          /* when a drum's sound was last edited (render after a pause) */
 void screens_say(const char *s);             /* a pop-up message in the header */
+void screens_shift_used(void);                /* SHIFT used with the encoder: no key map pop-up (1.1) */
+void screens_status(char *out, int max);      /* "where|what|value|flags" for the keyboard's screen (1.1) */

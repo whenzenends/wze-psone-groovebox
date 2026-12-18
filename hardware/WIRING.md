@@ -29,6 +29,9 @@ instead. Then the Zero's USB-C socket also carries power, so a MIDI keyboard can
   5 V and may not start. Keyboards with their own power supply are untested.
 - The Zero's own 3.3 V regulator is then fed 3.3 V. It runs fine on my board.
 - If you don't need a USB keyboard, use PicoMemcard's original wiring (3V3 pin) and serial MIDI.
+- Plug keyboards in through a **USB-C (male) to USB-A (female) OTG adapter** on the Zero. With a
+  USB-C to USB-C cable some devices take charge themselves and nothing is heard (seen with the
+  Teenage Engineering OP-Z, which still isn't recognised: it is a high-speed USB device).
 
 ## Safety
 - **Measure before connecting:** with the console on, pin 5 must read about 3.3 V to ground.
