@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.21)
 project(
 	wzegroovebox
 	LANGUAGES    C ASM
-	VERSION      1.2.1
+	VERSION      1.2.2
 	DESCRIPTION  "WZE Groovebox 1.0: the WZE-50 Studio on the PlayStation sound chip"
 )
 

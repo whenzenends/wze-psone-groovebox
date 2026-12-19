@@ -435,8 +435,8 @@ void seq_note(int tr, int note, int key, int on, int vel) {
 		int d = w % NDRUM;
 		if (tr == cur_track) drum_sel = d;
 		drum_trigger(d, 100);
+		if (drec_on && drum_run && seq_sect == 3) { dpat[d][nearest_drum_step()] = 1; return; }   /* DRUM steps win */
 		if (loop_rec && loop_run) { uint32_t s = irq_save(); loop_record(LT_DRUM, 1, d); irq_restore(s); return; }
-		if (drec_on && drum_run) dpat[d][nearest_drum_step()] = 1;
 		return;
 	}
 	int t = TR_SYN(tr);
@@ -449,13 +449,14 @@ void seq_note(int tr, int note, int key, int on, int vel) {
 	synth_note_t(t, on, note, vel);
 	int played = note + 12 * trk_oct[t];
 	if (played < 0 || played > 127) return;
-	if (loop_rec && loop_run) {                                /* the looper takes everything played */
+	int step_rec = seq_sect == 2 && rec_on && !loop_page && t == synth_trk;   /* 1.2.2: on STEPS, the steps win */
+	if (!step_rec && loop_rec && loop_run) {                   /* the looper takes everything else played */
 		uint32_t s = irq_save();
 		loop_record(t, on, played);
 		irq_restore(s);
 		return;
 	}
-	if (seq_sect != 2 || !rec_on || loop_page || t != synth_trk) return;
+	if (!step_rec) return;
 	int len = ts[t].len;
 	uint32_t s = irq_save();
 	if (seq_run) {

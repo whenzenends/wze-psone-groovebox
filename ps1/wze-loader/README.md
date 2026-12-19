@@ -25,5 +25,5 @@ WZE Link must stream bytes from flash, not copy a block first; 500K/1M headers f
 normal sampling rate, so only the data part is fast; 1M fails even then; StopPAD/StopCARD made the
 intro draw 3x slower in the emulator, so bus.c holds back only the vertical-blank interrupt per block.
 
-Licence: GPL v3 (`../../LICENSE`). The download `downloads/WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2` is
-this loader on a FreePSXBoot card for BIOS 4.5, slot 1, plus WZE Groovebox 1.2.1 in the file area.
+Licence: GPL v3 (`../../LICENSE`). The download `downloads/WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2` is
+this loader on a FreePSXBoot card for BIOS 4.5, slot 1, plus WZE Groovebox 1.2.2 in the file area.

@@ -11,7 +11,7 @@ other way round.
 1. Switch the PSone off. Disconnect the Zero from the PSone wires and unplug the MIDI keyboard.
 2. Hold the Zero's **BOOT** button and plug it into your computer. A drive called **RPI-RP2** appears.
 3. Copy `WZE-Link-0.5.2-RP2040-Zero.uf2` onto it. The drive disappears when it's done.
-4. Wait until it has restarted, then repeat steps 2–3 with `WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2`
+4. Wait until it has restarted, then repeat steps 2–3 with `WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2`
    (the card with the WZE loader, and the Groovebox in the file area).
 5. Unplug from the computer, reconnect the PSone wires and the keyboard, and switch the PSone on.
 

@@ -1,11 +1,11 @@
-# WZE Groovebox 1.2.1
+# WZE Groovebox 1.2.2
 
 The PS1 program: a four-track groovebox played from a MIDI keyboard. Every sound is made live by the
 PS1's sound chip (SPU) and its hardware reverb. It runs from the console's RAM; there is no disc.
 
 Since 1.1 it is not on the memory card itself. The card holds the small **WZE loader**
 (`ps1/wze-loader`), which plays the WhenZenEnds intro while it reads the Groovebox from the Zero's
-flash at about 39 KB/s. Ready-made: `downloads/WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2` (BIOS 4.5 PAL
+flash at about 39 KB/s. Ready-made: `downloads/WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2` (BIOS 4.5 PAL
 only; other consoles: `pico/card-image/README.md`).
 
 The sounds, drums and sequencer started as a port of **WZE-50 Studio**, my earlier synth for the same
@@ -53,7 +53,7 @@ Not yet: saving. Songs, settings and user sounds are lost at power-off.
 | Button | Does |
 |---|---|
 | SELECT | play / stop everything |
-| SQUARE | record (STEPS: into the steps; everywhere else: into the looper, on the selected track) |
+| SQUARE | record where you are: STEPS into the steps, DRUM steps into the drums, LOOPER into the looper (selected track). One at a time; other screens only show a hint |
 | CIRCLE | tap = undo (STEPS: clear the step), hold = clear (the track's steps, or its looper take) |
 | X | do: open, test note, FX burst, listen to a step, drum hit; hold for more (FX dice, DRUM random roll) |
 | TRIANGLE | HOME |
@@ -75,7 +75,7 @@ LEFT/RIGHT, click = X, hold = HOME, SHIFT + turn = track.
 
 ## Build
 Needs [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK) (tested with its `mipsel-linux-gnu`
-toolchain build), CMake and Ninja. The size limit is the loader's buffer (896 KB); 1.2.1 is 110 KB.
+toolchain build), CMake and Ninja. The size limit is the loader's buffer (896 KB); 1.2.2 is 110 KB.
 
     export PSN00BSDK_LIBS=/opt/psn00bsdk/lib/libpsn00b PSN00BSDK_TARGET=mipsel-linux-gnu PATH=/opt/psn00bsdk/bin:$PATH
     sh build.sh            # -> build/groovebox.exe

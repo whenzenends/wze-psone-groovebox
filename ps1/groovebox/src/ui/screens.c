@@ -117,6 +117,7 @@ static void apply_fx(void) {
 }
 
 static void say(const char *s);
+static void rec_press(void);
 static void set_sect(int s) {
 	/* 1.2: the screens follow the track: SOUNDS / STEPS of the DRUM track are the drum pages */
 	if (cur_track == TR_DRUM && s == S_SND) { s = S_DRM; page_of[S_DRM] = PG_DRM_KIT; }
@@ -373,7 +374,7 @@ void screens_shortcut(int key, int down) {
 	case S_SEQ:
 		if (key == 0) play_toggle(0);
 		else if (key == 1) held_clear = 1;
-		else if (key == 2) { rec_on ^= 1; say(rec_on ? "SEQ REC ON" : "SEQ REC OFF"); }
+		else if (key == 2) rec_press();
 		else if (key == 4) go(S_SEQ, PG_SEQ_PLAY, 0);
 		else if (key == 6) go(S_SEQ, PG_SEQ_PLAY, 2);
 		else if (key == 7) go(S_SEQ, PG_SEQ_STEPS, 1);
@@ -381,13 +382,13 @@ void screens_shortcut(int key, int down) {
 		break;
 	case S_LOOP:
 		if (key == 0) { loop_play_toggle(); say(loop_run ? "LOOP PLAY" : "LOOP STOP"); }
-		else if (key == 2) { loop_rec_toggle(); say(loop_rec ? "LOOP REC" : "LOOP REC OFF"); }
+		else if (key == 2) rec_press();
 		else if (key == 1) { if (loop_undo()) say("UNDO LAST PASS"); }
 		break;
 	case S_DRM:
 		if (key == 0) play_toggle(1);
 		else if (key == 1) held_clear = 1;
-		else if (key == 2) { drec_on ^= 1; say(drec_on ? "DRUM REC ON" : "DRUM REC OFF"); }
+		else if (key == 2) rec_press();
 		else if (key == 4) go(S_DRM, PG_DRM_PLAY, 0);
 		else if (key == 6) go(S_DRM, PG_DRM_MODE, 0);
 		else if (key == 7) go(S_DRM, PG_DRM_TYPE, 0);
@@ -421,6 +422,21 @@ static int repeat_lr(const Input *in) {
 }
 static uint32_t circle_ms;
 static int listen_id[SEQ_POLY] = { -1, -1, -1 };
+
+/* 1.2.2: record follows the screen. STEPS records into the steps, DRUM steps into the drums,
+ * LOOPER into the looper; only one is armed at a time. Other screens don't record. */
+static void rec_press(void) {
+	if (sect == S_SEQ || sect == S_DRM) {
+		uint8_t *r = sect == S_SEQ ? (uint8_t *) &rec_on : (uint8_t *) &drec_on;
+		*r ^= 1;
+		if (*r && loop_rec) loop_rec_toggle();                   /* the looper stops recording */
+		say(*r ? (sect == S_SEQ ? "STEP REC ON" : "DRUM REC ON") : "REC OFF");
+	} else if (sect == S_LOOP) {
+		loop_rec_toggle();
+		if (loop_rec) rec_on = drec_on = 0;
+		say(loop_rec ? "LOOP REC" : "LOOP REC OFF");
+	} else say("REC: OPEN STEPS OR LOOPER");
+}
 
 static int circle_fired, cross_note, cross_fired, cross_sect, circle_sect;
 static uint32_t cross_ms;
@@ -470,9 +486,7 @@ void screens_pad(const Input *in) {
 
 	/* SQUARE = record */
 	if (in->pressed & PAD_SQUARE) {
-		if (sect == S_SEQ) { rec_on ^= 1; say(rec_on ? "STEP REC ON" : "STEP REC OFF"); }
-		else if (drm) { drec_on ^= 1; say(drec_on ? "DRUM REC ON" : "DRUM REC OFF"); }
-		else { loop_rec_toggle(); say(loop_rec ? "LOOP REC" : "LOOP REC OFF"); }
+		rec_press();
 	}
 	/* CIRCLE: tap = undo / clear the step, hold = clear (the track's steps, or its take) */
 	if (in->pressed & PAD_CIRCLE) { circle_ms = sys_ms; circle_fired = 0; circle_sect = sect; }
@@ -596,7 +610,7 @@ static void draw_header(const char *page, const char *info, int npages, int pg) 
 	if (sys_ms < toast_until) {
 		gfx_fill(4, 2, GFX_W - 8, 19, 0x203040);
 		gfx_stroke_text(8, 5, toast, 9, 13, COL_WHITE);
-	} else if (sect == S_HOME) gfx_stroke_text(6, 5, "WZE GROOVEBOX 1.2.1", 9, 13, COL_WHITE);
+	} else if (sect == S_HOME) gfx_stroke_text(6, 5, "WZE GROOVEBOX 1.2.2", 9, 13, COL_WHITE);
 	else { sprintf(s, "%s > %s", sect_short[sect], page); gfx_stroke_text(6, 5, s, 9, 13, COL_WHITE); }
 	if (info && sys_ms >= toast_until) gfx_text_r(GFX_W - 6, 8, info, COL_GREY);
 	gfx_line(4, 22, GFX_W - 5, 22, COL_GREY);
@@ -1074,7 +1088,7 @@ static void draw_keymap(void) {
 	l[n++] = "";
 	l[n++] = "PAD  L/R VALUE (PAST THE END = PAGE)  UP/DN CHANGE";
 	l[n++] = "PAD  SELECT PLAY ALL  TRI HOME  L1/R1 PAGE  L2/R2 TRACK";
-	l[n++] = "PAD  SQR REC  CIR TAP UNDO / HOLD CLEAR  X DO";
+	l[n++] = "PAD  SQR REC (STEPS / LOOPER)  CIR UNDO / HOLD CLEAR";
 	l[n++] = "PAD  START + L/R VOLUME, + X ALL OFF, + CIR WHOLE LOOP";
 	if (sect == S_DRM) l[n++] = "STEPS: X HIT (HOLD RANDOM)  CIR STEP / HOLD ALL";
 	if (sect == S_SEQ) l[n++] = "STEPS: X LISTEN  CIR STEP / HOLD ALL";
@@ -1149,7 +1163,7 @@ void screens_draw(void) {
 		gfx_line(4, 220, GFX_W - 5, 220, COL_DIM + 0x202020);
 		const char *hint = "L/R VALUE  UP/DN CHANGE  SQR REC  CIR UNDO";
 		if (sect == S_HOME) hint = "D-PAD SECTION  X OPEN  SELECT PLAY  L2/R2 TRACK";
-		else if (sect == S_TRK) hint = "SQR LOOP REC  CIR UNDO  X OPEN  L2/R2 TRACK";
+		else if (sect == S_TRK) hint = "X OPEN  CIR UNDO LOOP  L2/R2 TRACK  SELECT PLAY";
 		else if (sect == S_DRM && page_of[S_DRM] == PG_DRM_STEPS) hint = "L/R STEP UP/DN DRUM X HIT (HOLD RANDOM)";
 		else if (sect == S_LOOP) hint = "SQR REC  CIR UNDO/HOLD CLEAR TAKE  X LOOP ONLY";
 		else if (sect == S_SET && page_of[S_SET] == PG_SET_MIDI) hint = "X = LEARN: LOWEST KEY, THEN SHIFT";

@@ -8,6 +8,10 @@ chip.
 - Video: https://youtu.be/Tsi9L4Bz3iM (version 1.0)
 - Website: https://whenzenends.github.io/wze-psone-groovebox-site/
 
+## What's new in 1.2.2 (19 Dec 2026)
+- **Record follows the screen:** on STEPS, SQUARE records into the steps; on LOOPER, into the looper.
+  Only one records at a time.
+
 ## What's new in 1.2.1 (18 Dec 2026)
 - **Four tracks:** DRUM, BASS, CHORDS (one key = a whole chord, in key with the scale), LEAD; each with
   its own sound, steps and colour. A TRACKS screen shows all four.
@@ -47,7 +51,7 @@ switching on.
 | File | What it is |
 |---|---|
 | `downloads/WZE-Link-0.5.2-RP2040-Zero.uf2` | Firmware for the RP2040-Zero (flash first) |
-| `downloads/WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2` | The memory card (WZE loader) and WZE Groovebox 1.2.1, **BIOS 4.5 only** |
+| `downloads/WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2` | The memory card (WZE loader) and WZE Groovebox 1.2.2, **BIOS 4.5 only** |
 
 Wiring: [hardware/WIRING.md](hardware/WIRING.md) · Flashing: [docs/FLASHING.md](docs/FLASHING.md) ·
 Controls: [ps1/groovebox/README.md](ps1/groovebox/README.md)
@@ -57,7 +61,7 @@ Older versions (Groovebox 1.0 with WZE Link 0.3, as in the video) are in the git
 ## Folders
 | Folder | |
 |---|---|
-| `ps1/groovebox` | WZE Groovebox 1.2.1, written in C with PSn00bSDK |
+| `ps1/groovebox` | WZE Groovebox 1.2.2, written in C with PSn00bSDK |
 | `ps1/wze-loader` | WZE loader 0.2: the program on the card, plus the tool that packs card and program into one UF2 |
 | `pico/wze-link` | WZE Link 0.5.2 firmware: PicoMemcard v1.0.0 + hands-free boot + MIDI + file area + messages |
 | `pico/card-image` | WZE fast-boot stage 2 for FreePSXBoot, and the tools that turn a card image into a UF2 |

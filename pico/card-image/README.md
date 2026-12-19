@@ -9,7 +9,7 @@ the loader plays the intro while it reads the Groovebox from WZE Link's file are
 `ps1/wze-loader/tools/mkbundle.py` puts the card storage and the file area into one UF2.
 
 ## The ready-made image is specific
-`downloads/WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2` is built for:
+`downloads/WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2` is built for:
 - **BIOS 4.5 (2000-05-25, PAL, "E")**, the BIOS of my PSone SCPH-102. FreePSXBoot images only work on
   the BIOS they were built for, so **other consoles need their own image** (steps below).
 - **Memory-card slot 1**, because that's where the RP2040-Zero is wired.

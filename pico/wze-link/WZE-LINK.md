@@ -68,7 +68,7 @@ They replay the console bus byte by byte (pad replies, button timing, disarm on 
 read, MIDI replies) and check the MIDI parser.
 
 ## Tested on
-One PSone SCPH-102 (BIOS 4.5 E) with an RP2040-Zero, Dec 2026, with WZE Groovebox 1.1 and 1.2.1.
+One PSone SCPH-102 (BIOS 4.5 E) with an RP2040-Zero, Dec 2026, with WZE Groovebox 1.1 and 1.2.x.
 The 0.5.1 / 0.5.2 USB additions (bigger USB devices, check light) are only tested on a computer.
 
 # Versions

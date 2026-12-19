@@ -60,6 +60,9 @@ int main(int argc, const char *argv[]) {
 #ifdef TRKTEST
 #include "trktest.inc"
 #endif
+#ifdef RECTEST
+#include "rectest.inc"
+#endif
 		Input in = input_frame(on_note);
 		midimap_encoder_apply(&in);                /* WZE-50 encoder turns/clicks as pad presses */
 		screens_pad(&in);

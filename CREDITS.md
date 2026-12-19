@@ -33,9 +33,9 @@ WZE stands on the work of these people and projects. Thank you.
 ## What is inside the downloads
 - `WZE-Link-0.5.2-RP2040-Zero.uf2`: WZE Link (GPL v3) built with the Pico SDK, TinyUSB, littlefs and FatFs.
   Source: `pico/wze-link`.
-- `WZE-Groovebox-1.2.1-BIOS-4.5-slot1.uf2`: the card storage with FreePSXBoot's exploit data and the
+- `WZE-Groovebox-1.2.2-BIOS-4.5-slot1.uf2`: the card storage with FreePSXBoot's exploit data and the
   WZE stage 2 (MIT, with PCSX-Redux code) starting the WZE loader 0.2 (GPL v3), plus the file area with
-  WZE Groovebox 1.2.1 (GPL v3). Both PS1 programs are linked with PSn00bSDK (MPL 2.0).
+  WZE Groovebox 1.2.2 (GPL v3). Both PS1 programs are linked with PSn00bSDK (MPL 2.0).
   Source: `pico/card-image`, `ps1/wze-loader`, `ps1/groovebox`; PSn00bSDK source at its link above.
   It contains no Sony code.
 
